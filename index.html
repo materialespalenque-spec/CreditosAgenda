@@ -752,8 +752,8 @@ function apCalc(){
   const rec=M.filter(m=>m.tipo==='recoleccion'), dep=M.filter(m=>m.tipo==='deposito'), ini=M.filter(m=>m.tipo==='inicial');
   const uso=M.filter(m=>m.tipo==='uso_operacion'), repo=M.filter(m=>m.tipo==='reposicion');
   const pagE=sumar(P.filter(p=>p.apartadoOrigen==='efectivo'),p=>p.monto), pagB=sumar(P.filter(p=>p.apartadoOrigen!=='efectivo'),p=>p.monto);
-  const enPoder=round2(sumar(ini.filter(m=>m.ubicacion==='poder'),m=>m.monto)+sumar(repo.filter(m=>m.ubicacion==='poder'),m=>m.monto)+sumar(rec,m=>m.recibido)-sumar(dep,m=>m.monto)-pagE);
-  const enBanco=round2(sumar(ini.filter(m=>m.ubicacion==='banco'),m=>m.monto)+sumar(repo.filter(m=>m.ubicacion!=='poder'),m=>m.monto)+sumar(R,r=>r.bancoTotal)+sumar(dep,m=>m.monto)-pagB-sumar(uso,m=>m.monto));
+  const enPoder=round2(sumar(ini.filter(m=>m.ubicacion==='poder'),m=>m.monto)+sumar(repo.filter(m=>m.ubicacion==='poder'),m=>m.monto)+sumar(rec,m=>m.recibido)-sumar(dep,m=>m.monto)-pagE-sumar(uso.filter(m=>m.ubicacion==='poder'),m=>m.monto));
+  const enBanco=round2(sumar(ini.filter(m=>m.ubicacion==='banco'),m=>m.monto)+sumar(repo.filter(m=>m.ubicacion!=='poder'),m=>m.monto)+sumar(R,r=>r.bancoTotal)+sumar(dep,m=>m.monto)-pagB-sumar(uso.filter(m=>m.ubicacion!=='poder'),m=>m.monto));
   const diferencias=round2(sumar(rec,m=>m.recibido)-sumar(rec,m=>m.esperado));
   const totalSuc=sumar(Object.values(enSuc),x=>x.monto);
   // Ritmo: promedio de los días que sí tienen datos (máximo los últimos 7)
@@ -830,7 +830,7 @@ function vApartado(){
   return `
     <div class="card"><div style="display:flex;justify-content:space-between;align-items:baseline"><h3 style="margin:0">💵 ¿Dónde está el dinero?</h3><b style="font-size:18px">${money0(A.total)}</b></div>
       ${sobres||'<p class="muted small">Aún no hay apartados capturados por los encargados.</p>'}
-      ${filaDinero('En mi poder','Efectivo recogido y sin depositar',A.enPoder,A.enPoder>0?`<button class="mini sec" onclick="event.stopPropagation();formDeposito()">Deposité</button>`:'')}
+      ${filaDinero('En mi poder','Efectivo recogido y sin depositar',A.enPoder,A.enPoder>0?`<button class="mini sec" onclick="event.stopPropagation();formDeposito()">Deposité</button><br><button class="mini sec" onclick="event.stopPropagation();formUsoEfectivo()">Usé parte</button>`:'')}
       ${banco}
       ${Math.abs(A.diferencias)>=0.01?filaDinero('Diferencias en sobres','Contado al recoger vs lo capturado',A.diferencias,'','','red-t'):''}
       ${A.porReponer>0?filaDinero('Por reponer a los créditos',A.lineas.filter(L=>L.porReponer>0).map(L=>`${L.n} ${money0(L.porReponer)}`).join(' · ')+' · toca el crédito para reponer',A.porReponer,'','','orange-t'):''}
@@ -853,7 +853,7 @@ function verLinea(k){
       return {fecha:p.fecha,orden:2,html:`<div class="item"><div class="grow"><div class="t" style="font-weight:500">${fLarga(p.fecha)} · Pago ${esc(c?c.nombre:'')}${g&&g.folio?' · '+esc(g.folio):''}</div>
         <div class="s muted">Desde ${p.apartadoOrigen==='efectivo'?'efectivo en mi poder':'banco'}</div></div><div class="r amt red-t">−${money(p.monto)}</div></div>`}; }),
     ...AP.mov.filter(m=>m.tipo==='uso_operacion'&&m.linea===k).map(m=>({fecha:m.fecha,orden:3,html:`<div class="item" style="cursor:pointer" onclick="formUso('${m.id}')"><div class="grow"><div class="t" style="font-weight:500">${fLarga(m.fecha)} · Usado por la operación</div>
-        <div class="s muted">Al verificar saldo Pyme${m.saldoPyme!=null?' ('+money(m.saldoPyme)+')':''} · <span style="color:var(--accent)">Editar</span></div></div><div class="r amt orange-t">−${money(m.monto)}</div></div>`})),
+        <div class="s muted">${m.ubicacion==='poder'?'Del efectivo en mi poder':`Al verificar saldo Pyme${m.saldoPyme!=null?' ('+money(m.saldoPyme)+')':''}`}${m.nota&&m.ubicacion==='poder'?' · '+esc(m.nota):''} · <span style="color:var(--accent)">Editar</span></div></div><div class="r amt orange-t">−${money(m.monto)}</div></div>`})),
     ...AP.mov.filter(m=>m.tipo==='reposicion'&&m.linea===k).map(m=>({fecha:m.fecha,orden:1,html:`<div class="item" style="cursor:pointer" onclick="formReponer('${k}','${m.id}')"><div class="grow"><div class="t" style="font-weight:500">${fLarga(m.fecha)} · Repuesto</div>
         <div class="s muted">${m.ubicacion==='poder'?'En mi poder':'En banco'}${m.nota?' · '+esc(m.nota):''} · <span style="color:var(--accent)">Editar</span></div></div><div class="r amt" style="color:var(--green)">+${money(m.monto)}</div></div>`}))
   ].sort((a,b)=>(b.fecha||'').localeCompare(a.fecha||'')||b.orden-a.orden);
@@ -907,7 +907,7 @@ function itemMov(m){
     const d=round2(m.recibido-m.esperado); s=`${(m.registroIds||[]).length} día${(m.registroIds||[]).length===1?'':'s'} · esperado ${money(m.esperado)}${Math.abs(d)>=0.01?` · <span class="red-t">${d>0?'sobran':'faltan'} ${money(Math.abs(d))}</span>`:' · cuadra'}`; }
   if(m.tipo==='deposito'){ t='Depósito a banco'; monto=m.monto; s=esc(m.nota||''); accion=`formDeposito('${m.id}')`; }
   if(m.tipo==='inicial'){ t=`Dinero agregado · ${nombreLinea(m.linea)}`; monto=m.monto; s=`${m.ubicacion==='banco'?'En banco':'En mi poder'}${m.nota?' · '+esc(m.nota):''}`; accion=`formAporte('${m.linea}','${m.id}')`; }
-  if(m.tipo==='uso_operacion'){ t=`Usado por la operación · ${nombreLinea(m.linea)}`; monto=-m.monto; s=`Al verificar saldo Pyme${m.saldoPyme!=null?' ('+money(m.saldoPyme)+')':''}`; accion=`formUso('${m.id}')`; }
+  if(m.tipo==='uso_operacion'){ t=`Usado por la operación · ${nombreLinea(m.linea)}`; monto=-m.monto; s=m.ubicacion==='poder'?`Del efectivo en mi poder${m.nota?' · '+esc(m.nota):''}`:`Al verificar saldo Pyme${m.saldoPyme!=null?' ('+money(m.saldoPyme)+')':''}`; accion=`formUso('${m.id}')`; }
   if(m.tipo==='reposicion'){ t=`Repuesto · ${nombreLinea(m.linea)}`; monto=m.monto; s=`${m.ubicacion==='poder'?'En mi poder':'En banco'}${m.nota?' · '+esc(m.nota):''}`; accion=`formReponer('${m.linea}','${m.id}')`; }
   return `<div class="item" style="cursor:pointer" onclick="${accion}"><div class="grow"><div class="t" style="font-weight:500">${fLarga(m.fecha)} · ${t}</div><div class="s muted">${s}</div></div>
     <div class="r"><div class="amt">${money(monto)}</div><div class="small" style="color:var(--accent)">Editar</div></div></div>`;
@@ -1045,6 +1045,34 @@ function guardarVerificarBanco(){
     :ajustar?`Listo. La app quedó cuadrada con tu saldo Pyme (${money(v)}).\n\nPor reponer: ${rep.map(([k,m])=>`${nombreLinea(k)} ${money(m)}`).join(' · ')}.\nRepónlo antes de su vencimiento desde Apartado → el crédito → Reponer.`
     :`⚠️ Faltan ${money(-dif)}: el saldo no alcanza para lo comprometido. No se ajustó la app.`),100);
 }
+/* ---- Usé parte del efectivo de los sobres para la operación ---- */
+function formUsoEfectivo(){
+  const A=apCalc();
+  openSheet(`<h2>Usé parte para la operación</h2>
+    <div class="card soft">En mi poder según la app: <b>${money(A.enPoder)}</b></div>
+    ${num('ue_monto','¿Cuánto usaste?','','oninput="previewUsoEf()"')}
+    <div id="ue_prev"></div>
+    <label>¿En qué se usó? (opcional)</label><input id="ue_nota" placeholder="Ej. pago a proveedor, nómina">
+    <label>Fecha</label><input type="date" id="ue_fecha" value="${hoy()}">
+    <p class="muted small">Después registra "Deposité" solo por lo que realmente lleves al banco.</p>
+    ${botones('guardarUsoEfectivo()')}`);
+}
+function previewUsoEf(){
+  const box=$('ue_prev'); if(!box) return; const v=numv('ue_monto'), A=apCalc();
+  if(!(v>0)){ box.innerHTML=''; return; }
+  if(v>A.enPoder+0.005){ box.innerHTML=`<p class="small red-t">Es más de lo que tienes en tu poder (${money(A.enPoder)}).</p>`; return; }
+  box.innerHTML=`<div class="card soft" style="border-left:4px solid var(--orange)"><span class="small">Queda en tu poder: <b>${money(A.enPoder-v)}</b><br>Por reponer: ${repartirUso(v,A).map(([k,m])=>`<b>${nombreLinea(k)}</b> ${money(m)}`).join(' · ')} <span class="muted">(primero el que vence antes)</span></span></div>`;
+}
+function guardarUsoEfectivo(){
+  const v=numv('ue_monto'), A=apCalc();
+  if(!(v>0)) return alerta('Captura un monto válido.');
+  if(v>A.enPoder+0.005) return alerta(`Es más de lo que tienes en tu poder (${money(A.enPoder)}).`);
+  const b=db.batch(), fecha=val('ue_fecha')||hoy(), nota=val('ue_nota').trim(), rep=repartirUso(v,A);
+  rep.forEach(([k,m])=>b.set(db.collection('apartados_mov').doc(),{tipo:'uso_operacion',ubicacion:'poder',linea:k,monto:m,fecha,nota,creado:ts()}));
+  commit(b); closeSheet();
+  setTimeout(()=>alerta(`Listo. En tu poder quedan ${money(A.enPoder-v)}.\n\nPor reponer: ${rep.map(([k,m])=>`${nombreLinea(k)} ${money(m)}`).join(' · ')}.`),100);
+}
+
 /* ---- Reponer al crédito lo que usó la operación ---- */
 function formReponer(k,id){
   const m=id?AP.mov.find(x=>x.id===id):null, L=apCalc().lineas.find(x=>x.k===k);
@@ -1067,7 +1095,7 @@ function guardarReponer(k,id){
 function formUso(id){
   const m=AP.mov.find(x=>x.id===id); if(!m) return;
   openSheet(`<h2>Usado por la operación</h2>
-    <p class="muted small">Registrado al verificar el saldo Pyme${m.saldoPyme!=null?` (${money(m.saldoPyme)})`:''}. Corrígelo si el reparto entre créditos no es el que quieres.</p>
+    <p class="muted small">${m.ubicacion==='poder'?'Salió del efectivo en mi poder':`Registrado al verificar el saldo Pyme${m.saldoPyme!=null?` (${money(m.saldoPyme)})`:''}`}. Corrígelo si el reparto entre créditos no es el que quieres.</p>
     ${num('us_monto','Monto',m.monto)}
     <label>Crédito</label><select id="us_lin">${LINEAS.map(([k,n])=>`<option value="${k}" ${k===m.linea?'selected':''}>${n}</option>`).join('')}</select>
     <label>Fecha</label><input type="date" id="us_fecha" value="${m.fecha}">
