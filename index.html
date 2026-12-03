@@ -773,7 +773,9 @@ function apCalc(){
   const diasDatos=primera?Math.min(7,Math.max(1,1-diasHasta(primera))):0, desde=addDays(hoy(),-(Math.max(1,diasDatos)-1));
   const lineas=LINEAS.map(([k,n])=>{
     const usado=sumar(uso.filter(m=>m.linea===k),m=>m.monto), repuesto=sumar(repo.filter(m=>m.linea===k),m=>m.monto);
-    const porReponer=Math.max(0,round2(usado-repuesto));
+    // Lo que la operación puso de más al pagar este crédito (pago mayor al apartado) también cuenta como repuesto
+    const pusoOperacion=sumar(P.filter(p=>p.apartadoLinea===k),p=>Math.max(0,(p.monto||0)-montoAp(p)));
+    const porReponer=Math.max(0,round2(usado-repuesto-pusoOperacion));
     const apartado=round2(sumar(R,r=>r.costo&&r.costo[k])+sumar(ini.filter(m=>m.linea===k),m=>m.monto)-sumar(P.filter(p=>p.apartadoLinea===k),montoAp)-usado+repuesto);
     const ctas=S.cuentas.filter(c=>c.lineaApartado===k).map(c=>c.id);
     const cargos=S.cargos.filter(c=>c.estado!=='pagado'&&ctas.includes(c.cuentaId)).sort(byVenc);
@@ -787,7 +789,7 @@ function apCalc(){
     const proxCubierto=prox?apartado>=montoProx-0.005:true;
     const ritmo=diasDatos?round2(sumar(R.filter(r=>r.fecha>=desde&&r.fecha<=hoy()),r=>r.costo&&r.costo[k])/diasDatos):0;
     const necesario=meta&&faltante>0?round2(faltante/Math.max(1,dias)):0;
-    return {k,n,apartado,deuda,nCargos:cargos.length,prox,montoProx,proxCubierto,meta,montoMeta,faltante,dias,ritmo,necesario,ctas:ctas.length,diasDatos,usado,repuesto,porReponer};
+    return {k,n,apartado,deuda,nCargos:cargos.length,prox,montoProx,proxCubierto,meta,montoMeta,faltante,dias,ritmo,necesario,ctas:ctas.length,diasDatos,usado,repuesto:round2(Math.min(usado,repuesto+pusoOperacion)),porReponer};
   });
   const porReponer=sumar(lineas,L=>L.porReponer);
   return {sucs,enSuc,totalSuc,enPoder,enBanco,diferencias,total:round2(totalSuc+enPoder+enBanco),lineas,diasDatos,porReponer};
